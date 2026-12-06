@@ -12,8 +12,16 @@ Launcher Android en español. Proyecto Kotlin + Gradle.
 - Fondos de inicio y cajón separados; imagen de bloqueo mediante API de Android. Selector de fondos animados del sistema.
 - Buscador de widgets del sistema agrupados por app, etiqueta/tamaño inicial, confirmación y alojamiento en pantalla de inicio o cajón. Widgets redimensionables y arrastrables; gesto de dos dedos para ajustar/girar cuando el widget lo permita.
 
-## Límites
-- Android/los fabricantes controlan el alojamiento de widgets, accesibilidad del fondo de bloqueo y el selector de launcher; algunas marcas pueden limitar estas funciones.
-- El launcher no puede girar todos los widgets: algunos proveedores no admiten escala o rotación.
-- Fondos animados pueden ser del sistema, pero no se reproducen como fondos independientes dentro de Inicio y el cajón en esta primera versión.
-- La primera versión no incluye el flujo completo de migración/respaldo de escritorios ni pruebas en dispositivos físicos.
+## Incluido en v4
+- Ajustes separados de tamaño/columnas de iconos en Inicio y cajón; tres accesos rápidos; ajuste para añadir automáticamente apps recién instaladas.
+- Páginas infinitas con deslizar, creación manual y movimiento de accesos/widget hacia páginas siguientes. Carpetas independientes en Inicio y cajón.
+- Fondos normales separados, tres animaciones de color para Inicio y cajón y selector de fondos del sistema; bloqueo a través de WallpaperManager.
+- Widgets seleccionables por app, buscables y etiquetados con índice/tamaño; alojamiento en Inicio y lista del cajón, flujo de permiso/configuración, controles de tamaño, rotación y movimiento entre páginas.
+- Archivos persistentes como iconos de Inicio, búsqueda y animación al lanzar apps.
+
+## Límites de Android
+- El permiso de acceso a todas las apps y el de alojamiento de widgets los gestiona Android. Algunos fabricantes no permiten widgets dentro de un cajón de terceros.
+- No se puede forzar a cada proveedor de widgets a aceptar giro o cambiar el contenido cuando se redimensiona; esto depende de cada app.
+- Fondos animados personalizados son animaciones propias de la app; el fondo animado del sistema es una preferencia global y no puede diferir por pantalla.
+- Los fondos de bloqueo y elección del launcher predeterminado requieren aprobación del sistema.
+- Compilado en GitHub Actions; no probado en un dispositivo físico.
