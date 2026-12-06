@@ -183,7 +183,37 @@ class MainActivity : Activity() {
             };return multi
         }
     }
-    private fun showWidgetOptions(v:View,id:Int,dest:String){android.app.AlertDialog.Builder(this).setTitle("Widget").setItems(arrayOf("Ajustar tamaño (50%)","Ajustar tamaño (75%)","Ajustar a pantalla","Girar 90°","Quitar widget","Editar widget")){_,which->when(which){0,1,2->{val parent=v.parent as? ViewGroup;val lp=v.layoutParams;val d=resources.displayMetrics.density;val w=when(which){0->(resources.displayMetrics.widthPixels*.5f).toInt();1->(resources.displayMetrics.widthPixels*.75f).toInt();else->resources.displayMetrics.widthPixels};val h=when(which){0->(resources.displayMetrics.heightPixels*.25f).toInt();1->(resources.displayMetrics.heightPixels*.5f).toInt();else->resources.displayMetrics.heightPixels};if(lp is FrameLayout.LayoutParams){lp.width=w;lp.height=h;lp.leftMargin=0;lp.topMargin=0;v.layoutParams=lp;prefs.edit().putInt("widget_w_$id",w).putInt("widget_h_$id",h).putInt("x_${dest}_$id",0).putInt("y_${dest}_$id",0).apply()}else if(lp is LinearLayout.LayoutParams){lp.width=-1;lp.height=h;v.layoutParams=lp};manager.updateAppWidgetOptions(id,Bundle().apply{putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,(w/d).toInt());putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,(h/d).toInt())})};3->{v.rotation=(v.rotation+90f)%360f;prefs.edit().putFloat("widget_rot_$id",v.rotation).apply()};4->{(v.parent as? ViewGroup)?.removeView(v);host.deleteAppWidgetId(id);prefs.edit().remove("widget_dest_$id").remove("widget_w_$id").remove("widget_h_$id").remove("widget_page_$id").apply()};5->try{host.startAppWidgetConfigureActivityForResult(this,id,0,712,null)}catch(_:Exception){Toast.makeText(this,"Este widget no ofrece configuración",Toast.LENGTH_SHORT).show()}}}.show()}
+    private fun showWidgetOptions(v:View,id:Int,dest:String){
+        val menu=arrayOf("Ajustar tamaño (50%)","Ajustar tamaño (75%)","Ajustar a pantalla","Girar 90°","Mover a la pantalla siguiente","Mover a la pantalla anterior","Quitar widget","Editar widget")
+        android.app.AlertDialog.Builder(this).setTitle("Widget").setItems(menu){_,which->
+            when(which){
+                0,1,2->{
+                    val lp=v.layoutParams;val density=resources.displayMetrics.density
+                    val width=when(which){0->(resources.displayMetrics.widthPixels*.5f).toInt();1->(resources.displayMetrics.widthPixels*.75f).toInt();else->resources.displayMetrics.widthPixels}
+                    val height=when(which){0->(resources.displayMetrics.heightPixels*.25f).toInt();1->(resources.displayMetrics.heightPixels*.5f).toInt();else->resources.displayMetrics.heightPixels}
+                    if(lp is FrameLayout.LayoutParams){lp.width=width;lp.height=height;lp.leftMargin=0;lp.topMargin=0;v.layoutParams=lp;prefs.edit().putInt("widget_w_$id",width).putInt("widget_h_$id",height).putInt("x_${dest}_$id",0).putInt("y_${dest}_$id",0).apply()}
+                    else if(lp is LinearLayout.LayoutParams){lp.width=-1;lp.height=height;v.layoutParams=lp}
+                    manager.updateAppWidgetOptions(id,Bundle().apply{putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,(width/density).toInt());putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,(height/density).toInt())})
+                }
+                3->{v.rotation=(v.rotation+90f)%360f;prefs.edit().putFloat("widget_rot_$id",v.rotation).apply()}
+                4->moveWidgetPage(v,id,dest,1)
+                5->moveWidgetPage(v,id,dest,-1)
+                6->{(v.parent as? ViewGroup)?.removeView(v);host.deleteAppWidgetId(id);prefs.edit().remove("widget_dest_$id").remove("widget_w_$id").remove("widget_h_$id").remove("widget_page_$id").apply()}
+                7->try{host.startAppWidgetConfigureActivityForResult(this,id,0,712,null)}catch(_:Exception){Toast.makeText(this,"Este widget no ofrece configuración",Toast.LENGTH_SHORT).show()}
+            }
+        }.show()
+    }
+    private fun moveWidgetPage(v:View,id:Int,dest:String,delta:Int){
+        if(dest!="home"){Toast.makeText(this,"Los widgets del cajón se quedan en el cajón",Toast.LENGTH_SHORT).show();return}
+        val lp=v.layoutParams as? FrameLayout.LayoutParams?:return
+        val oldPage=prefs.getInt("widget_page_$id",pageIndex)
+        if(delta<0&&oldPage==0)return
+        if(oldPage!=pageIndex){Toast.makeText(this,"Cambia a la pantalla donde está el widget primero",Toast.LENGTH_SHORT).show();return}
+        val old=v.parent as? ViewGroup;old?.removeView(v);changePage(delta)
+        val x=if(delta>0)20 else resources.displayMetrics.widthPixels-lp.width-20
+        activePage().addView(v,FrameLayout.LayoutParams(lp.width,lp.height).apply{leftMargin=x;topMargin=lp.topMargin})
+        prefs.edit().putInt("widget_page_$id",pageIndex).putInt("x_home_$id",x).putInt("y_home_$id",lp.topMargin).apply()
+    }
     private fun showHomeMenu(){android.app.AlertDialog.Builder(this).setTitle("Pantalla de inicio").setItems(arrayOf("Widgets","Crear carpeta","Añadir pantalla","Fondo de pantalla","Ajustes de la pantalla","Añadir archivo o imagen","Cajón de aplicaciones")){_,w->when(w){0->{widgetTarget="home";showDrawer(true)};1->createFolder(activePage());2->{changePage(1)};3->chooseWallpaper();4->startActivity(Intent(this,SettingsActivity::class.java));5->pickFile();6->showDrawer(false)}}.show()}
     private fun showHomeShortcutOptions(v:View,a:AppInfo){
         android.app.AlertDialog.Builder(this).setTitle(a.label).setItems(arrayOf("Abrir","Quitar de Inicio","Elegir acceso rápido","Información de la aplicación")){_,i->when(i){0->launch(a);1->{(v.parent as? ViewGroup)?.removeView(v);val key="shortcut_${a.pkg}_${a.activity.hashCode()}";val set=prefs.getStringSet("shortcuts",emptySet())?.toMutableSet()?:mutableSetOf();set.remove(key);prefs.edit().putStringSet("shortcuts",set).remove(key).apply()};2->chooseFavorite(a);3->startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:${a.pkg}")))}}.show()
@@ -271,7 +301,7 @@ class MainActivity : Activity() {
         val ri=apps.firstOrNull{it.pkg==pkg&&it.activity==cls}?:return
         val v=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;addView(ImageView(this@MainActivity).apply{setImageDrawable(ri.icon)},LinearLayout.LayoutParams(prefs.getInt("icon_home",56),prefs.getInt("icon_home",56)));addView(text(ri.label,11f).apply{gravity=Gravity.CENTER;maxLines=1})}
         v.tag=shortcutKey
-        val params=FrameLayout.LayoutParams(82,90).apply{leftMargin=(x-40).coerceAtLeast(0);topMargin=(y-50).coerceAtLeast(0)}
+        val iconSize=prefs.getInt("icon_home",56);val slotWidth=(resources.displayMetrics.widthPixels/prefs.getInt("home_cols",4)).coerceAtLeast(72);val params=FrameLayout.LayoutParams(slotWidth,iconSize+36).apply{leftMargin=(x-slotWidth/2).coerceAtLeast(0);topMargin=(y-iconSize/2).coerceAtLeast(0)}
         activePage().addView(v,params)
         val handler=android.os.Handler(android.os.Looper.getMainLooper());var sx=0f;var sy=0f;var ox=params.leftMargin;var oy=params.topMargin;var moved=false;var longPressed=false;var longTask:Runnable?=null
         v.setOnTouchListener{view,event->when(event.actionMasked){
