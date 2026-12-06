@@ -58,7 +58,7 @@ class SettingsActivity : Activity() {
         container.addView(button("Quitar animación y volver al fondo del sistema"){p.edit().putBoolean("anim_home",false).putBoolean("anim_drawer",false).remove("wall_home").remove("wall_drawer").apply();Toast.makeText(this,"Se mostrará el fondo de Android",Toast.LENGTH_LONG).show()})
         container.addView(button("Fondo normal · Pantalla de bloqueo"){chooseImage("lock")})
         container.addView(button("Aplicar fondo a varias pantallas"){chooseWallpaperTargets()})
-        container.addView(button("Elegir fondo animado del sistema"){try{startActivity(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER))}catch(_:Exception){startActivity(Intent(WallpaperManager.ACTION_WALLPAPER_CHOOSER))}})
+        container.addView(button("Elegir fondo animado del sistema"){try{startActivity(Intent(Intent.ACTION_SET_WALLPAPER))}catch(_:Exception){Toast.makeText(this,"Abre los fondos de pantalla desde Ajustes de Android",Toast.LENGTH_LONG).show()}})
         container.addView(label("El fondo del cajón se muestra dentro del launcher. Para Inicio/Bloqueo Android puede usar su selector oficial. Los fondos animados y las opciones disponibles dependen del fabricante.",13f))
         container.addView(label("Establecer Home Launcher como launcher predeterminado",19f))
         container.addView(button("Elegir Home Launcher como aplicación de inicio"){try{startActivity(Intent(Settings.ACTION_HOME_SETTINGS))}catch(_:Exception){try{startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))}catch(_:Exception){Toast.makeText(this,"Busca Aplicaciones predeterminadas → Aplicación de inicio en Ajustes",Toast.LENGTH_LONG).show()}}})
