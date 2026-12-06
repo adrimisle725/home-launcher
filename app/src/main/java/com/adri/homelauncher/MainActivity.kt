@@ -137,7 +137,18 @@ class MainActivity : Activity() {
         if(!bound){try{startActivityForResult(Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id).putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER,p.provider),710)}catch(_:Exception){Toast.makeText(this,"Android no permitió añadir este widget",Toast.LENGTH_LONG).show()};return}
         attachWidget(id,p,dest)
     }
-    override fun onActivityResult(req:Int,res:Int,data:Intent?){super.onActivityResult(req,res,data); if(req==710&&res==RESULT_OK){val id=data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,-1)?:-1;if(id!=-1){val p=manager.getAppWidgetInfo(id);if(p!=null)attachWidget(id,p,if(drawerOpen)"drawer" else "home")}};if(req==711&&res==RESULT_OK){data?.data?.let{addFileShortcut(it)}};if(req==713&&res==RESULT_OK){data?.data?.let{u->try{contentResolver.takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION)}catch(_:Exception){};prefs.edit().putString("wall_home",u.toString()).apply();applyWallpaper()}}}
+    override fun onActivityResult(req:Int,res:Int,data:Intent?){
+        super.onActivityResult(req,res,data)
+        if(req==710 && res==RESULT_OK){
+            val widgetId=data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,-1) ?: -1
+            if(widgetId!=-1){val info=manager.getAppWidgetInfo(widgetId);if(info!=null)attachWidget(widgetId,info,if(drawerOpen)"drawer" else "home")}
+        }
+        if(req==711 && res==RESULT_OK){val uri=data?.data;if(uri!=null)addFileShortcut(uri)}
+        if(req==713 && res==RESULT_OK){
+            val uri=data?.data
+            if(uri!=null){try{contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)}catch(_:Exception){};prefs.edit().putString("wall_home",uri.toString()).apply();applyWallpaper()}
+        }
+    }
     private fun attachWidget(id:Int,p:AppWidgetProviderInfo,dest:String){
         val v=host.createView(this,id,p);v.setAppWidget(id,p);v.setOnLongClickListener{showWidgetOptions(v,id,dest);true};v.setOnTouchListener(WidgetTouch(v,id,dest))
         val d=resources.displayMetrics.density; val w=max(140,(p.minWidth*d).toInt());val h=max(100,(p.minHeight*d).toInt())
@@ -184,6 +195,10 @@ class MainActivity : Activity() {
     private fun addFileShortcut(uri:Uri){val name=contentResolver.query(uri,null,null,null,null)?.use{if(it.moveToFirst()){val i=it.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);if(i>=0)it.getString(i)else "Archivo"}else "Archivo"}?:"Archivo";val b=TextView(this).apply{text="📄\n$name";gravity=Gravity.CENTER;setTextColor(Color.WHITE);setBackground(bg(0x55333355));setOnClickListener{try{startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,contentResolver.getType(uri)?:"*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))}catch(_:Exception){}};setOnLongClickListener{homeLayer.removeView(this);true}};activePage().addView(b,FrameLayout.LayoutParams(120,100,Gravity.TOP or Gravity.LEFT).apply{leftMargin=40;topMargin=200})}
     private fun chooseWallpaper(){val i=Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");startActivityForResult(i,713)}
     private fun cycleWallpaper(){ }
+    private fun applyWallpaper(){
+        val uri=prefs.getString("wall_home",null) ?: return
+        try { val d=contentResolver.openInputStream(Uri.parse(uri))?.use{android.graphics.drawable.Drawable.createFromStream(it,null)}; if(d!=null) homeLayer.background=d } catch(_:Exception){}
+    }
     private fun activePage():FrameLayout = pages.getOrNull(pageIndex) ?: homeLayer
     private fun changePage(delta:Int){
         if(pages.isEmpty())return
