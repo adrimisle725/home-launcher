@@ -22,6 +22,9 @@ class SettingsActivity : Activity() {
         l.addView(t("Orden del cajón de aplicaciones"))
         val sort=Spinner(this);val sorts=listOf("A-Z","Z-A","Más usadas","Más recientes");sort.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,sorts);sort.setSelection(sorts.indexOf(p.getString("sort","A-Z")).coerceAtLeast(0));l.addView(sort);sort.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{override fun onItemSelected(a:android.widget.AdapterView<*>?,v:android.view.View?,i:Int,id:Long){p.edit().putString("sort",sorts[i]).apply()};override fun onNothingSelected(a:android.widget.AdapterView<*>?) {}}
         l.addView(t("Columnas de iconos en el cajón"));val cols=Spinner(this);val values=(3..7).map{it.toString()};cols.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,values);cols.setSelection((p.getInt("drawer_cols",4)-3).coerceIn(0,4));cols.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{override fun onItemSelected(a:android.widget.AdapterView<*>?,v:android.view.View?,i:Int,id:Long){p.edit().putInt("drawer_cols",values[i].toInt()).apply()};override fun onNothingSelected(a:android.widget.AdapterView<*>?) {}};l.addView(cols)
+        l.addView(t("Añadir automáticamente las aplicaciones nuevas a Inicio"))
+        val auto=Switch(this).apply{text="Añadir cuando instalo una app";setTextColor(Color.WHITE);isChecked=p.getBoolean("auto_add_new",false);setOnCheckedChangeListener{_,v->p.edit().putBoolean("auto_add_new",v).apply()}}
+        l.addView(auto)
         l.addView(t("Tres accesos rápidos"))
         for(i in 0..2){l.addView(b("Elegir aplicación para acceso ${i+1}"){chooseApp(i)})}
         l.addView(t("Fondos de pantalla"))
