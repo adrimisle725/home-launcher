@@ -20,7 +20,7 @@ class SettingsActivity : Activity() {
         val row=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         row.addView(label(title))
         val sp=Spinner(this);sp.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,values)
-        val saved=p.getInt(key,default);sp.setSelection((saved-default).coerceIn(0,values.lastIndex))
+        val saved=p.getInt(key,default).toString();sp.setSelection(values.indexOf(saved).coerceAtLeast(0))
         sp.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
             override fun onItemSelected(a:AdapterView<*>?,v:View?,position:Int,id:Long){p.edit().putInt(key,values[position].toInt()).apply()}
             override fun onNothingSelected(a:AdapterView<*>?){}
