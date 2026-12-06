@@ -55,7 +55,7 @@ class MainActivity : Activity() {
     private fun build(){
         pageIndex=prefs.getInt("page_index",0).coerceAtLeast(0)
         val pageCount=prefs.getInt("page_count",1).coerceAtLeast(1)
-        root=FrameLayout(this).apply{setBackgroundColor(dark)}
+        root=FrameLayout(this).apply{setBackgroundColor(Color.TRANSPARENT)}
         root.setOnDragListener{_,ev->when(ev.action){android.view.DragEvent.ACTION_DRAG_STARTED->ev.clipDescription?.hasMimeType("text/plain")==true;android.view.DragEvent.ACTION_DROP->{val pair=ev.clipData.getItemAt(0).text.toString().split("|",limit=2);if(pair.size==2){if(drawerOpen)showHome();addAppShortcut(pair[0],pair[1],ev.x.toInt(),ev.y.toInt())};true};else->true}}
         homeLayer=FrameLayout(this).apply{setBackgroundColor(Color.TRANSPARENT)}
         root.addView(homeLayer,FrameLayout.LayoutParams(-1,-1))
