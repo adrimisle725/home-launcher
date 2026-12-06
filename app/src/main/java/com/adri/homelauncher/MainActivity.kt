@@ -37,6 +37,9 @@ class MainActivity : Activity() {
     private var pageIndex = 0
     private var drawerOpen = false
     private var widgetMode = false
+    private var widgetTarget = "drawer"
+    private var pendingWidgetId = -1
+    private var pendingWidgetTarget = "home"
     private var apps = listOf<AppInfo>()
     private val dark = Color.rgb(21,22,34)
     private val prefs by lazy { getSharedPreferences("home", MODE_PRIVATE) }
@@ -96,7 +99,7 @@ class MainActivity : Activity() {
         top.addView(search,LinearLayout.LayoutParams(0,52,1f));top.addView(button("⚙"){startActivity(Intent(this,SettingsActivity::class.java))},LinearLayout.LayoutParams(56,52));drawerLayer.addView(top)
         val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
         actions.addView(button("Apps A-Z"){widgetMode=false;fillGrid(search.text.toString())},LinearLayout.LayoutParams(0,48,1f))
-        actions.addView(button("Widgets"){widgetMode=true;fillWidgets(search.text.toString());addSavedWidgetsInDrawer()},LinearLayout.LayoutParams(0,48,1f))
+        actions.addView(button("Widgets"){widgetTarget="drawer";widgetMode=true;fillWidgets(search.text.toString());addSavedWidgetsInDrawer()},LinearLayout.LayoutParams(0,48,1f))
         actions.addView(button("＋ Archivo"){pickFile()},LinearLayout.LayoutParams(0,48,1f));drawerLayer.addView(actions)
         val scroll=ScrollView(this);appGrid=android.widget.GridLayout(this).apply{columnCount=prefs.getInt("drawer_cols",4)};scroll.addView(appGrid);drawerLayer.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         drawerLayer.setOnLongClickListener{showHomeMenu();true}; val du=prefs.getString("wall_drawer",null); if(du!=null)try{contentResolver.openInputStream(Uri.parse(du))?.use{drawerLayer.background=android.graphics.drawable.Drawable.createFromStream(it,null)}}catch(_:Exception){}; root.addView(drawerLayer,FrameLayout.LayoutParams(-1,-1)); if(widgets){fillWidgets(); addSavedWidgetsInDrawer()} else fillGrid("")
@@ -122,10 +125,10 @@ class MainActivity : Activity() {
     private fun fillWidgets(query:String=""){
         appGrid.removeAllViews(); val providers=manager.installedProviders.sortedWith(compareBy({it.loadLabel(packageManager).toString().lowercase()},{it.provider.className})).filter{p->val app=try{packageManager.getApplicationLabel(packageManager.getApplicationInfo(p.provider.packageName,0)).toString()}catch(_:Exception){p.provider.packageName};(app+" "+p.loadLabel(packageManager)).contains(query,true)}
         var lastApp=""
-        providers.forEach{p-> val item=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(12,12,12,12);setBackground(bg(0xFF292B3E.toInt(),18f));setOnClickListener{showWidgetDetail(p,"drawer")}}
+        providers.forEach{p-> val item=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(12,12,12,12);setBackground(bg(0xFF292B3E.toInt(),18f));setOnClickListener{showWidgetDetail(p,widgetTarget)}}
             val label=p.loadLabel(packageManager).toString(); val app=try{packageManager.getApplicationLabel(packageManager.getApplicationInfo(p.provider.packageName,0)).toString()}catch(_:Exception){p.provider.packageName}
             if(app!=lastApp){appGrid.addView(text(app,15f,0xFF8C9EFF.toInt()).apply{setPadding(12,18,4,6)},android.widget.GridLayout.LayoutParams().apply{width=resources.displayMetrics.widthPixels-40;height=44});lastApp=app}
-            item.addView(text("$app\n$label · ${p.minWidth}×${p.minHeight} dp",14f),LinearLayout.LayoutParams(0,64,1f));item.addView(button("Añadir"){showWidgetDetail(p,"drawer")});appGrid.addView(item,android.widget.GridLayout.LayoutParams().apply{width=resources.displayMetrics.widthPixels-40;height=90})
+            item.addView(text("$app\n$label · ${p.minWidth}×${p.minHeight} dp",14f),LinearLayout.LayoutParams(0,64,1f));item.addView(button("Añadir"){showWidgetDetail(p,widgetTarget)});appGrid.addView(item,android.widget.GridLayout.LayoutParams().apply{width=resources.displayMetrics.widthPixels-40;height=90})
         }
     }
     private fun showWidgetDetail(p:AppWidgetProviderInfo, dest:String){
@@ -133,16 +136,24 @@ class MainActivity : Activity() {
         android.app.AlertDialog.Builder(this).setTitle(app).setMessage("Widget: $label\nTamaño inicial: ${p.minWidth} × ${p.minHeight} dp\nProveedor: ${p.provider.className}").setNegativeButton("Cancelar",null).setPositiveButton("Continuar"){_,_->addWidget(p,dest)}.show()
     }
     private fun addWidget(p:AppWidgetProviderInfo,dest:String){
-        val id=host.allocateAppWidgetId(); val bound=manager.bindAppWidgetIdIfAllowed(id,p.provider)
-        if(!bound){try{startActivityForResult(Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id).putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER,p.provider),710)}catch(_:Exception){Toast.makeText(this,"Android no permitió añadir este widget",Toast.LENGTH_LONG).show()};return}
+        val id=host.allocateAppWidgetId(); pendingWidgetId=id; pendingWidgetTarget=dest
+        val bound=manager.bindAppWidgetIdIfAllowed(id,p.provider)
+        if(!bound){try{startActivityForResult(Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id).putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER,p.provider),710)}catch(_:Exception){host.deleteAppWidgetId(id);Toast.makeText(this,"Android no permitió añadir este widget",Toast.LENGTH_LONG).show()};return}
+        configureOrAttach(id,p,dest)
+    }
+    private fun configureOrAttach(id:Int,p:AppWidgetProviderInfo,dest:String){
+        if(p.configure!=null){try{host.startAppWidgetConfigureActivityForResult(this,id,0,712,null);return}catch(_:Exception){host.deleteAppWidgetId(id);Toast.makeText(this,"No se pudo configurar el widget",Toast.LENGTH_LONG).show();return}}
+        if(dest=="home" && drawerOpen)showHome()
         attachWidget(id,p,dest)
     }
     override fun onActivityResult(req:Int,res:Int,data:Intent?){
         super.onActivityResult(req,res,data)
         if(req==710 && res==RESULT_OK){
             val widgetId=data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,-1) ?: -1
-            if(widgetId!=-1){val info=manager.getAppWidgetInfo(widgetId);if(info!=null)attachWidget(widgetId,info,if(drawerOpen)"drawer" else "home")}
-        }
+            val id=if(widgetId!=-1)widgetId else pendingWidgetId
+            if(id!=-1){val info=manager.getAppWidgetInfo(id);if(info!=null)configureOrAttach(id,info,pendingWidgetTarget)}
+        } else if(req==710 && pendingWidgetId!=-1){host.deleteAppWidgetId(pendingWidgetId);pendingWidgetId=-1}
+        if(req==712){val id=data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,pendingWidgetId)?:pendingWidgetId;if(id!=-1){if(res==RESULT_OK){val info=manager.getAppWidgetInfo(id);if(info!=null){if(pendingWidgetTarget=="home"&&drawerOpen)showHome();attachWidget(id,info,pendingWidgetTarget)}} else host.deleteAppWidgetId(id)};pendingWidgetId=-1}
         if(req==711 && res==RESULT_OK){val uri=data?.data;if(uri!=null)addFileShortcut(uri)}
         if(req==713 && res==RESULT_OK){
             val uri=data?.data
@@ -168,7 +179,7 @@ class MainActivity : Activity() {
         }
     }
     private fun showWidgetOptions(v:View,id:Int,dest:String){android.app.AlertDialog.Builder(this).setTitle("Widget").setItems(arrayOf("Cambiar tamaño", "Quitar widget", "Editar widget")){_,which->when(which){0->Toast.makeText(this,"Usa dos dedos para cambiar el tamaño y girarlo",Toast.LENGTH_LONG).show();1->{(v.parent as? ViewGroup)?.removeView(v);host.deleteAppWidgetId(id);prefs.edit().remove("widget_dest_$id").apply()};2->try{host.startAppWidgetConfigureActivityForResult(this,id,0,712,null)}catch(_:Exception){Toast.makeText(this,"Este widget no ofrece configuración",Toast.LENGTH_SHORT).show()}}}.show()}
-    private fun showHomeMenu(){android.app.AlertDialog.Builder(this).setTitle("Pantalla de inicio").setItems(arrayOf("Widgets","Crear carpeta","Fondo de pantalla","Ajustes de la pantalla","Añadir archivo o imagen","Cajón de aplicaciones")){_,w->when(w){0->showDrawer(true);1->createFolder(activePage());2->chooseWallpaper();3->startActivity(Intent(this,SettingsActivity::class.java));4->pickFile();5->showDrawer(false)}}.show()}
+    private fun showHomeMenu(){android.app.AlertDialog.Builder(this).setTitle("Pantalla de inicio").setItems(arrayOf("Widgets","Crear carpeta","Fondo de pantalla","Ajustes de la pantalla","Añadir archivo o imagen","Cajón de aplicaciones")){_,w->when(w){0->{widgetTarget="home";showDrawer(true)};1->createFolder(activePage());2->chooseWallpaper();3->startActivity(Intent(this,SettingsActivity::class.java));4->pickFile();5->showDrawer(false)}}.show()}
     private fun showAppOptions(a:AppInfo){android.app.AlertDialog.Builder(this).setTitle(a.label).setItems(arrayOf("Abrir","Añadir a inicio","Elegir como acceso rápido","Crear carpeta","Información de la aplicación")){_,w->when(w){0->launch(a);1->addAppShortcut(a.pkg,a.activity,resources.displayMetrics.widthPixels/2,resources.displayMetrics.heightPixels/2);2->chooseFavorite(a);3->createFolder(activePage());4->startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:${a.pkg}")))}}.show()}
     private fun createFolder(target:FrameLayout){
         val input=EditText(this).apply{hint="Nombre de la carpeta"}
