@@ -21,7 +21,7 @@ Launcher Android en español. Proyecto Kotlin + Gradle.
 
 ## Límites de Android
 - El permiso de acceso a todas las apps y el de alojamiento de widgets los gestiona Android. Algunos fabricantes no permiten widgets dentro de un cajón de terceros.
-- No se puede forzar a cada proveedor de widgets a aceptar giro o cambiar el contenido cuando se redimensiona; esto depende de cada app.
+- Los gestos de movimiento, giro y redimensionado se implementan en el launcher, pero cada proveedor de widgets puede limitar su propia interfaz, tamaño mínimo o respuesta al gesto.
 - Fondos animados personalizados son animaciones propias de la app; el fondo animado del sistema es una preferencia global y no puede diferir por pantalla.
 - Los fondos de bloqueo y elección del launcher predeterminado requieren aprobación del sistema.
 - Compilado en GitHub Actions; no probado en un dispositivo físico.
