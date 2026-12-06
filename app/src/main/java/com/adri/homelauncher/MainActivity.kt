@@ -52,7 +52,7 @@ class MainActivity : Activity() {
         pageIndex=prefs.getInt("page_index",0).coerceAtLeast(0)
         val pageCount=prefs.getInt("page_count",1).coerceAtLeast(1)
         root=FrameLayout(this).apply{setBackgroundColor(dark)}
-        root.setOnDragListener{_,ev->when(ev.action){android.view.DragEvent.ACTION_DRAG_STARTED->ev.clipDescription?.hasMimeType("text/plain")==true;android.view.DragEvent.ACTION_DROP->{val pair=ev.clipData.getItemAt(0).text.toString().split("|",limit=2);if(pair.size==2)addAppShortcut(pair[0],pair[1],ev.x.toInt(),ev.y.toInt());true};else->true}}
+        root.setOnDragListener{_,ev->when(ev.action){android.view.DragEvent.ACTION_DRAG_STARTED->ev.clipDescription?.hasMimeType("text/plain")==true;android.view.DragEvent.ACTION_DROP->{val pair=ev.clipData.getItemAt(0).text.toString().split("|",limit=2);if(pair.size==2){if(drawerOpen)showHome();addAppShortcut(pair[0],pair[1],ev.x.toInt(),ev.y.toInt())};true};else->true}}
         homeLayer=FrameLayout(this).apply{setBackgroundColor(dark)}
         root.addView(homeLayer,FrameLayout.LayoutParams(-1,-1))
         pages.clear(); repeat(pageCount){ idx -> val pg=FrameLayout(this); pg.setBackgroundColor(Color.TRANSPARENT); homeLayer.addView(pg,FrameLayout.LayoutParams(-1,-1)); pg.visibility=if(idx==pageIndex)View.VISIBLE else View.GONE; pages.add(pg); pg.setOnLongClickListener{showHomeMenu();true} }
@@ -188,7 +188,8 @@ class MainActivity : Activity() {
     }
     private fun openFolder(key:String){val comps=prefs.getStringSet("${key}_apps",emptySet())?:emptySet();val list=comps.mapNotNull{val q=it.split("|",limit=2);apps.firstOrNull{a->q.size==2&&a.pkg==q[0]&&a.activity==q[1]}};android.app.AlertDialog.Builder(this).setTitle(prefs.getString("${key}_name","Carpeta")).setItems(list.map{it.label}.toTypedArray()){_,i->launch(list[i])}.setPositiveButton("Listo",null).show()}
     private fun addSavedFolders(){prefs.all.keys.filter{it.startsWith("folder_")&&it.endsWith("_name")}.forEach{val key=it.removeSuffix("_name");if(prefs.getInt("${key}_page",0)==pageIndex)addFolderView(activePage(),key)}}
-    private fun addSavedShortcuts(){prefs.getStringSet("shortcuts",emptySet())?.forEach{key->val bits=prefs.getString(key,null)?.split("|",limit=4)?:return@forEach;if(bits.size<4)return@forEach;val pkg=bits[0];val cls=bits[1];val x=bits[2].toIntOrNull()?:100;val y=bits[3].toIntOrNull()?:150;addAppShortcut(pkg,cls,x,y,false)}}
+    private fun addSavedShortcuts(){prefs.getStringSet("shortcuts",emptySet())?.forEach{key->val bits=prefs.getString(key,null)?.split("|",limit=5)?:return@forEach;if(bits.size<4)return@forEach;val pkg=bits[0];val cls=bits[1];val x=bits[2].toIntOrNull()?:100;val y=bits[3].toIntOrNull()?:150;val pg=bits.getOrNull(4)?.toIntOrNull()?:0;if(pg==pageIndex)addAppShortcut(pkg,cls,x,y,false)}}
+    private fun saveShortcutPosition(pkg:String,cls:String,x:Int,y:Int,page:Int){val key="shortcut_${pkg}_${cls.hashCode()}";val set=prefs.getStringSet("shortcuts",emptySet())?.toMutableSet()?:mutableSetOf();set.add(key);prefs.edit().putStringSet("shortcuts",set).putString(key,"$pkg|$cls|$x|$y|$page").apply()}
     private fun chooseFavorite(a:AppInfo){android.app.AlertDialog.Builder(this).setTitle("Asignar acceso rápido").setItems(arrayOf("Acceso 1","Acceso 2","Acceso 3")){_,i->prefs.edit().putString("fav$i",a.pkg).apply();Toast.makeText(this,"${a.label} asignada al acceso ${i+1}",Toast.LENGTH_SHORT).show();build()}.show()}
     private fun showHome(){drawerOpen=false;root.removeView(drawerLayer)}
     private fun pickFile(){try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),711)}catch(_:Exception){}}
@@ -212,10 +213,17 @@ class MainActivity : Activity() {
         val shortcutKey="shortcut_${pkg}_${cls.hashCode()}"; if(activePage().findViewWithTag<View>(shortcutKey)!=null)return
         if(persist&&x>resources.displayMetrics.widthPixels-40){changePage(1)} else if(persist&&x<40&&pageIndex>0){changePage(-1)}
         val ri=apps.firstOrNull{it.pkg==pkg&&it.activity==cls}?:return
-        val v=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setOnClickListener{launch(ri)};setOnLongClickListener{showAppOptions(ri);true};addView(ImageView(this@MainActivity).apply{setImageDrawable(ri.icon)},LinearLayout.LayoutParams(54,54));addView(text(ri.label,11f).apply{gravity=Gravity.CENTER;maxLines=1})}
+        val v=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;addView(ImageView(this@MainActivity).apply{setImageDrawable(ri.icon)},LinearLayout.LayoutParams(54,54));addView(text(ri.label,11f).apply{gravity=Gravity.CENTER;maxLines=1})}
         v.tag=shortcutKey
-        activePage().addView(v,FrameLayout.LayoutParams(82,90).apply{leftMargin=(x-40).coerceAtLeast(0);topMargin=(y-50).coerceAtLeast(0)})
-        if(persist){val key="shortcut_${pkg}_${cls.hashCode()}";val set=prefs.getStringSet("shortcuts",emptySet())?.toMutableSet()?:mutableSetOf();set.add(key);prefs.edit().putStringSet("shortcuts",set).putString(key,"$pkg|$cls|$x|$y").apply()}
+        val params=FrameLayout.LayoutParams(82,90).apply{leftMargin=(x-40).coerceAtLeast(0);topMargin=(y-50).coerceAtLeast(0)}
+        activePage().addView(v,params)
+        val handler=android.os.Handler(android.os.Looper.getMainLooper());var sx=0f;var sy=0f;var ox=params.leftMargin;var oy=params.topMargin;var moved=false;var longPressed=false;var longTask:Runnable?=null
+        v.setOnTouchListener{view,event->when(event.actionMasked){
+            MotionEvent.ACTION_DOWN->{sx=event.rawX;sy=event.rawY;val lp=view.layoutParams as FrameLayout.LayoutParams;ox=lp.leftMargin;oy=lp.topMargin;moved=false;longPressed=false;longTask=Runnable{longPressed=true;showAppOptions(ri)};handler.postDelayed(longTask!!,550);true}
+            MotionEvent.ACTION_MOVE->{val ddx=(event.rawX-sx).toInt();val ddy=(event.rawY-sy).toInt();if(kotlin.math.abs(ddx)+kotlin.math.abs(ddy)>12){handler.removeCallbacks(longTask!!);moved=true;val lp=view.layoutParams as FrameLayout.LayoutParams;lp.leftMargin=ox+ddx;lp.topMargin=oy+ddy;view.layoutParams=lp};true}
+            MotionEvent.ACTION_UP->{handler.removeCallbacks(longTask!!);if(moved){val lp=view.layoutParams as FrameLayout.LayoutParams;var nx=lp.leftMargin;var ny=lp.topMargin;if(event.rawX>resources.displayMetrics.widthPixels-36){val old=view.parent as? ViewGroup;old?.removeView(view);changePage(1);nx=20;ny=lp.topMargin;activePage().addView(view,FrameLayout.LayoutParams(lp.width,lp.height).apply{leftMargin=nx;topMargin=ny})}else if(event.rawX<36&&pageIndex>0){val old=view.parent as? ViewGroup;old?.removeView(view);changePage(-1);nx=resources.displayMetrics.widthPixels-lp.width-20;ny=lp.topMargin;activePage().addView(view,FrameLayout.LayoutParams(lp.width,lp.height).apply{leftMargin=nx;topMargin=ny})};saveShortcutPosition(pkg,cls,nx+40,ny+50,pageIndex)}else if(!longPressed)launch(ri);true}
+            MotionEvent.ACTION_CANCEL->{handler.removeCallbacks(longTask!!);true};else->true}}
+        if(persist){saveShortcutPosition(pkg,cls,x,y,pageIndex)}
     }
     private fun checkNewApps(){
         val current=apps.map{it.pkg}.distinct().toSet();val old=prefs.getStringSet("known_apps",null)
